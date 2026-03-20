@@ -417,16 +417,52 @@ function updateForwardRef(
 
   let propsWithoutRef;
   if ('ref' in nextProps) {
-    // `ref` is just a prop now, but `forwardRef` expects it to not appear in
-    // the props object. This used to happen in the JSX runtime, but now we do
-    // it here.
-    propsWithoutRef = ({}: {[string]: any});
-    for (const key in nextProps) {
-      // Since `ref` should only appear in props via the JSX transform, we can
-      // assume that this is a plain object. So we don't need a
-      // hasOwnProperty check.
-      if (key !== 'ref') {
-        propsWithoutRef[key] = nextProps[key];
+    let canReuseProps = false;
+
+    if (current !== null) {
+      // If the incoming props (minus ref) are shallowly equal to the previous
+      // memoized props, reuse the previous object so referential equality is
+      // preserved across updates. Without this, we clone a fresh object on
+      // every render whenever a ref is present, even if props never change.
+      const currentProps = current.memoizedProps;
+      canReuseProps = true;
+      let keyCount = 0;
+      for (const key in nextProps) {
+        if (key === 'ref') {
+          continue;
+        }
+        keyCount++;
+        if (currentProps[key] !== nextProps[key]) {
+          canReuseProps = false;
+          break;
+        }
+      }
+
+      if (canReuseProps) {
+        // Ensure nextProps hasn't removed any keys present in currentProps.
+        // `currentProps` never includes `ref`, so we can compare counts.
+        if (keyCount !== Object.keys(currentProps).length) {
+          canReuseProps = false;
+        }
+      }
+
+      if (canReuseProps) {
+        propsWithoutRef = currentProps;
+      }
+    }
+
+    if (!canReuseProps) {
+      // `ref` is just a prop now, but `forwardRef` expects it to not appear in
+      // the props object. This used to happen in the JSX runtime, but now we do
+      // it here.
+      propsWithoutRef = ({}: {[string]: any});
+      for (const key in nextProps) {
+        // Since `ref` should only appear in props via the JSX transform, we can
+        // assume that this is a plain object. So we don't need a
+        // hasOwnProperty check.
+        if (key !== 'ref') {
+          propsWithoutRef[key] = nextProps[key];
+        }
       }
     }
   } else {
